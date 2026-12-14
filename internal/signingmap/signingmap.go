@@ -39,8 +39,10 @@ var (
 	ErrValue = errors.New("signingmap: unknown leave value")
 )
 
-// Party is a template party.
-type Party struct{ ID, Name string }
+// Party is a template party. Method is the signing method it requires
+// ("" any, "qes" USB token or card, "local_certificate" system certificate);
+// Hint tells the signer which certificate to use.
+type Party struct{ ID, Name, Method, Hint string }
 
 // Field is a template field.
 type Field struct {
@@ -59,7 +61,16 @@ type Template struct {
 type Settings struct {
 	EmployeeParty string
 	ApproverParty string
+	// ApproverExtra are further parties the approver signs as, in order
+	// (a second signature with another certificate, e.g. the company USB
+	// token).
+	ApproverExtra []string
 	Fields        map[string]string // template field id → leave value key
+}
+
+// ApproverParties are every party the approver signs as, in order.
+func (s Settings) ApproverParties() []string {
+	return append([]string{s.ApproverParty}, s.ApproverExtra...)
 }
 
 func known(key string) bool {
@@ -71,8 +82,10 @@ func known(key string) bool {
 	return false
 }
 
-// Validate checks settings against tpl: two distinct existing parties, and
-// every mapped field exists, accepts a value, and maps to a known key.
+// Validate checks settings against tpl: distinct existing parties for the
+// employee and the approver (who may sign as several), every party of the
+// template taken (the signing module needs a signer per party), and every
+// mapped field exists, accepts a value, and maps to a known key.
 func Validate(s Settings, tpl Template) error {
 	parties := map[string]bool{}
 	for _, p := range tpl.Parties {
@@ -85,6 +98,18 @@ func Validate(s Settings, tpl Template) error {
 		return fmt.Errorf("%w: approver_party", ErrParty)
 	case len(s.Fields) > MaxFields:
 		return fmt.Errorf("%w: too many", ErrField)
+	}
+	taken := map[string]bool{s.EmployeeParty: true, s.ApproverParty: true}
+	for _, p := range s.ApproverExtra {
+		if !parties[p] || taken[p] {
+			return fmt.Errorf("%w: approver_extra_parties", ErrParty)
+		}
+		taken[p] = true
+	}
+	for _, p := range tpl.Parties {
+		if !taken[p.ID] {
+			return fmt.Errorf("%w: unassigned %s", ErrParty, p.ID)
+		}
 	}
 	fields := map[string]Field{}
 	for _, f := range tpl.Fields {

@@ -8,6 +8,7 @@ import { api, describe } from '@/api/client'
 import type { SigningSettings, SigningTemplate } from '@/api/types'
 import { VALUE_KEYS } from '@/api/types'
 import { VALUE_LABELS } from '@/utils/format'
+import { partyCertificate, partyLabel, withExtras } from '@/utils/signing'
 
 const model = defineModel<SigningSettings>({ required: true })
 const templates = ref<SigningTemplate[]>([])
@@ -16,6 +17,10 @@ const error = ref('')
 onMounted(async () => {
   try {
     templates.value = (await api<{ items: SigningTemplate[] }>('GET', 'signing/templates')).items ?? []
+    // Settings saved before the template got another party: the approver takes it.
+    const t = templates.value.find((x) => x.id === model.value.template_id)
+    const next = t ? withExtras(model.value, t) : null
+    if (next && JSON.stringify(next.approver_extra_parties ?? []) !== JSON.stringify(model.value.approver_extra_parties ?? [])) model.value = next
   } catch (e) {
     error.value = describe(e)
   }
@@ -23,14 +28,31 @@ onMounted(async () => {
 
 const template = computed(() => templates.value.find((t) => t.id === model.value.template_id))
 const templateOptions = computed<SelectOption[]>(() => templates.value.map((t) => ({ title: t.name, value: t.id })))
-const partyOptions = computed<SelectOption[]>(() => (template.value?.parties ?? []).map((p) => ({ title: p.name, value: p.id })))
+const partyOptions = computed<SelectOption[]>(() => (template.value?.parties ?? []).map((p) => ({ title: partyLabel(p), value: p.id })))
 const valueOptions: SelectOption[] = VALUE_KEYS.map((k) => ({ title: VALUE_LABELS[k], value: k }))
 const textFields = computed(() => (template.value?.fields ?? []).filter((f) => f.text_valued))
 
+// Parties neither the employee nor the approver takes are signed by the approver too.
+const extraNames = computed(() => (model.value.approver_extra_parties ?? []).map((id) => template.value?.parties.find((p) => p.id === id)?.name ?? id))
+
+// Every signature in order, with the certificate its party requires.
+const signatures = computed(() => {
+  const t = template.value
+  if (!t || !model.value.approver_extra_parties?.length) return []
+  const at = (who: string, id: string) => {
+    const p = t.parties.find((x) => x.id === id)
+    return { who, id, name: p?.name ?? id, cert: partyCertificate(p) || 'any certificate' }
+  }
+  return [at('Employee', model.value.employee_party), ...[model.value.approver_party, ...model.value.approver_extra_parties].map((id) => at('Approver', id))]
+})
+
 function setTemplate(v: unknown): void {
   const t = templates.value.find((x) => x.id === v)
-  model.value = { template_id: String(v ?? ''), template_name: t?.name ?? '', employee_party: t?.parties[0]?.id ?? '',
-    approver_party: t?.parties[1]?.id ?? '', fields: {} }
+  model.value = withExtras({ template_id: String(v ?? ''), template_name: t?.name ?? '', employee_party: t?.parties[0]?.id ?? '',
+    approver_party: t?.parties[1]?.id ?? '', fields: {} }, t)
+}
+function setParty(key: 'employee_party' | 'approver_party', v: unknown): void {
+  model.value = withExtras({ ...model.value, [key]: String(v ?? '') }, template.value)
 }
 function setField(id: string, v: unknown): void {
   const fields = { ...model.value.fields }
@@ -47,13 +69,21 @@ function setField(id: string, v: unknown): void {
     <div v-if="template" class="grid grid-cols-2 gap-2">
       <UiSelect
         id="signing-employee" :model-value="model.employee_party" label="Employee signs as" :options="partyOptions" data-test="signing-employee"
-        @update:model-value="model = { ...model, employee_party: String($event ?? '') }"
+        @update:model-value="setParty('employee_party', $event)"
       />
       <UiSelect
         id="signing-approver" :model-value="model.approver_party" label="Approver signs as" :options="partyOptions" data-test="signing-approver"
-        @update:model-value="model = { ...model, approver_party: String($event ?? '') }"
+        @update:model-value="setParty('approver_party', $event)"
       />
     </div>
+    <p v-if="extraNames.length" class="text-sm text-base-content/80" data-test="signing-approver-extra">
+      The approver also signs as {{ extraNames.join(', then ') }}, each time with a different certificate.
+    </p>
+    <ol v-if="signatures.length" class="list-decimal pl-5 text-sm" data-test="signing-order">
+      <li v-for="s in signatures" :key="s.id" :data-test="'signing-order-' + s.id">
+        {{ s.who }} as {{ s.name }}: <span class="font-medium">{{ s.cert }}</span>
+      </li>
+    </ol>
     <div v-if="textFields.length" class="flex flex-col gap-1">
       <p class="text-sm font-medium">Prefill template fields</p>
       <UiSelect

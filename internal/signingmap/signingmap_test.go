@@ -42,6 +42,31 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+// The approver may sign as several parties (each with another certificate);
+// every party of the template must be taken.
+func TestValidateApproverSignsTwice(t *testing.T) {
+	three := tpl()
+	three.Parties = append(three.Parties, Party{ID: "p3", Name: "Company"})
+	ok := Settings{EmployeeParty: "p1", ApproverParty: "p2", ApproverExtra: []string{"p3"}}
+	if err := Validate(ok, three); err != nil {
+		t.Fatal(err)
+	}
+	if got := ok.ApproverParties(); len(got) != 2 || got[0] != "p2" || got[1] != "p3" {
+		t.Fatalf("approver parties %v", got)
+	}
+	for name, s := range map[string]Settings{
+		"unassigned party": {EmployeeParty: "p1", ApproverParty: "p2"},
+		"unknown extra":    {EmployeeParty: "p1", ApproverParty: "p2", ApproverExtra: []string{"p3", "x"}},
+		"extra twice":      {EmployeeParty: "p1", ApproverParty: "p2", ApproverExtra: []string{"p3", "p3"}},
+		"extra = approver": {EmployeeParty: "p1", ApproverParty: "p2", ApproverExtra: []string{"p2", "p3"}},
+		"extra = employee": {EmployeeParty: "p1", ApproverParty: "p2", ApproverExtra: []string{"p1", "p3"}},
+	} {
+		if err := Validate(s, three); !errors.Is(err, ErrParty) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestRender(t *testing.T) {
 	s := Settings{Fields: map[string]string{"a": EmployeeName, "b": Department, "c": AbsenceType, "d": StartDate, "e": EndDate,
 		"f": Days, "g": Reason, "h": ApproverName, "i": Today}}

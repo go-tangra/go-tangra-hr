@@ -34,7 +34,7 @@ func (f *fake) ListTemplates(context.Context, string) ([]signingclient.Template,
 		return nil, f.err
 	}
 	return []signingclient.Template{{ID: "t1", Name: "Leave form",
-		Parties: []signingclient.Party{{ID: "p1", Name: "Employee"}, {ID: "p2", Name: "Approver"}},
+		Parties: []signingclient.Party{{ID: "p1", Name: "Employee"}, {ID: "p2", Name: "Approver", Method: "qes", Hint: "company token"}},
 		Fields: []signingclient.Field{{ID: "name", Type: "text", Party: "p1", TextValued: true}, {ID: "days", Type: "text", Party: "p1", TextValued: true},
 			{ID: "from", Type: "date", Party: "p1", TextValued: true}}}}, nil
 }
@@ -79,7 +79,7 @@ func TestTemplatesAndSettings(t *testing.T) {
 	f := &fake{}
 	a := adapter(f)
 	ts, err := a.Templates(ctx, tn)
-	if err != nil || len(ts) != 1 || ts[0].Parties[1].Name != "Approver" || !ts[0].Fields[0].TextValued {
+	if err != nil || len(ts) != 1 || ts[0].Parties[1].Name != "Approver" || ts[0].Parties[1].Method != "qes" || ts[0].Parties[1].Hint != "company token" || !ts[0].Fields[0].TextValued {
 		t.Fatalf("templates: %+v %v", ts, err)
 	}
 	s, err := a.CheckSettings(ctx, tn, store.SigningSettings{TemplateID: "t1", EmployeeParty: "p1", ApproverParty: "p2",
@@ -132,6 +132,15 @@ func TestStart(t *testing.T) {
 		c.Signers[1].UserID != "petar" || c.Prefill["name"] != "Maria" || c.Prefill["days"] != "3.5" || c.Prefill["from"] != "2026-08-03" || c.SourceRef != "r1" ||
 		c.IdempotencyKey != "r1:1" || c.Name != "Maria — Annual leave 03.08.2026–07.08.2026" {
 		t.Fatalf("start: %+v %v", c, err)
+	}
+	// The approver signs a second time as another party (another certificate).
+	twice := *in.Type.Signing
+	twice.ApproverExtraParties = []string{"p3"}
+	inTwice := in
+	inTwice.Type.Signing = &twice
+	if _, err := a.Start(ctx, inTwice); err != nil || len(f.created.Signers) != 3 || f.created.Signers[1].Party != "p2" ||
+		f.created.Signers[2].UserID != "petar" || f.created.Signers[2].Party != "p3" {
+		t.Fatalf("approver in two parties: %+v %v", f.created.Signers, err)
 	}
 	in.EmployeeName, in.Type.Name = "", strings.Repeat("x", 300)
 	if _, err := a.Start(ctx, in); err != nil || len([]rune(f.created.Name)) != 200 {

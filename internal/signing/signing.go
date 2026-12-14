@@ -75,7 +75,7 @@ func refusal(err error) error {
 func convert(t signingclient.Template) signingmap.Template {
 	out := signingmap.Template{ID: t.ID, Name: t.Name}
 	for _, p := range t.Parties {
-		out.Parties = append(out.Parties, signingmap.Party{ID: p.ID, Name: p.Name})
+		out.Parties = append(out.Parties, signingmap.Party{ID: p.ID, Name: p.Name, Method: p.Method, Hint: p.Hint})
 	}
 	for _, f := range t.Fields {
 		out.Fields = append(out.Fields, signingmap.Field{ID: f.ID, Name: f.Name, Type: f.Type, Party: f.Party, TextValued: f.TextValued})
@@ -102,6 +102,10 @@ func (a *Adapter) Templates(ctx context.Context, tenantID string) ([]signingmap.
 	return out, nil
 }
 
+func mapSettings(s store.SigningSettings) signingmap.Settings {
+	return signingmap.Settings{EmployeeParty: s.EmployeeParty, ApproverParty: s.ApproverParty, ApproverExtra: s.ApproverExtraParties, Fields: s.Fields}
+}
+
 // CheckSettings validates an absence type's signing settings against the
 // template (catalog.SigningChecker) and fills in the template name.
 func (a *Adapter) CheckSettings(ctx context.Context, tenantID string, s store.SigningSettings) (store.SigningSettings, error) {
@@ -113,7 +117,7 @@ func (a *Adapter) CheckSettings(ctx context.Context, tenantID string, s store.Si
 		if t.ID != s.TemplateID {
 			continue
 		}
-		if err := signingmap.Validate(signingmap.Settings{EmployeeParty: s.EmployeeParty, ApproverParty: s.ApproverParty, Fields: s.Fields}, t); err != nil {
+		if err := signingmap.Validate(mapSettings(s), t); err != nil {
 			return s, apperr.SigningTemplateInvalid.WithDetail(map[string]any{"reason": err.Error()})
 		}
 		s.TemplateName = t.Name
@@ -143,7 +147,8 @@ func (a *Adapter) Start(ctx context.Context, in requests.StartInput) (string, er
 		return "", err
 	}
 	r := in.Request
-	prefill := signingmap.Render(signingmap.Settings{EmployeeParty: cfg.EmployeeParty, ApproverParty: cfg.ApproverParty, Fields: cfg.Fields},
+	settings := mapSettings(*cfg)
+	prefill := signingmap.Render(settings,
 		signingmap.Values{EmployeeName: in.EmployeeName, Department: in.DepartmentName, AbsenceType: in.Type.Name, Start: r.Start, End: r.End,
 			Days: r.Days, Reason: r.Reason, ApproverName: in.ApproverName, Today: now()}, types)
 	name := in.Type.Name + " " + r.Start.Format("02.01.2006") + "–" + r.End.Format("02.01.2006")
@@ -155,9 +160,14 @@ func (a *Adapter) Start(ctx context.Context, in requests.StartInput) (string, er
 	}
 	ctx, cancel := a.call(ctx)
 	defer cancel()
+	// The employee signs first, then the approver in each of their parties
+	// (several when they sign again with another certificate).
+	signers := []signingclient.Signer{{UserID: r.UserID, Party: cfg.EmployeeParty}}
+	for _, p := range settings.ApproverParties() {
+		signers = append(signers, signingclient.Signer{UserID: in.ApproverID, Party: p})
+	}
 	id, err := m.CreateAndSend(ctx, signingclient.CreateInput{TenantID: in.TenantID, TemplateID: cfg.TemplateID, SenderUserID: in.ApproverID,
-		Name: name, Signers: []signingclient.Signer{{UserID: r.UserID, Party: cfg.EmployeeParty}, {UserID: in.ApproverID, Party: cfg.ApproverParty}},
-		Prefill: prefill, SourceRef: r.ID, IdempotencyKey: in.IdempotencyKey})
+		Name: name, Signers: signers, Prefill: prefill, SourceRef: r.ID, IdempotencyKey: in.IdempotencyKey})
 	if err != nil {
 		return "", refusal(err)
 	}
