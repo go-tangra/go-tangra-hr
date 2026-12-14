@@ -39,8 +39,10 @@ var (
 	ErrValue = errors.New("signingmap: unknown leave value")
 )
 
-// Party is a template party.
-type Party struct{ ID, Name string }
+// Party is a template party. Method is the signing method it requires
+// ("" any, "qes" USB token or card, "local_certificate" system certificate);
+// Hint tells the signer which certificate to use.
+type Party struct{ ID, Name, Method, Hint string }
 
 // Field is a template field.
 type Field struct {

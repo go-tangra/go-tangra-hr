@@ -165,7 +165,16 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
-        parties: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
+        parties:
+          type: array
+          items:
+            type: object
+            required: [id, name, method, hint]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              method: { type: string, enum: ['', qes, local_certificate], description: 'the certificate the party must sign with; empty is any' }
+              hint: { type: string, description: 'which certificate to use, shown to the signer' }
         fields:
           type: array
           items:

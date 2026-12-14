@@ -75,7 +75,7 @@ func refusal(err error) error {
 func convert(t signingclient.Template) signingmap.Template {
 	out := signingmap.Template{ID: t.ID, Name: t.Name}
 	for _, p := range t.Parties {
-		out.Parties = append(out.Parties, signingmap.Party{ID: p.ID, Name: p.Name})
+		out.Parties = append(out.Parties, signingmap.Party{ID: p.ID, Name: p.Name, Method: p.Method, Hint: p.Hint})
 	}
 	for _, f := range t.Fields {
 		out.Fields = append(out.Fields, signingmap.Field{ID: f.ID, Name: f.Name, Type: f.Type, Party: f.Party, TextValued: f.TextValued})

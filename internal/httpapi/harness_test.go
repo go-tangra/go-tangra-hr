@@ -60,7 +60,7 @@ var testChecker = authz.Static{
 type fakeSigning struct{ err error }
 
 func (f fakeSigning) Templates(context.Context, string) ([]signingmap.Template, error) {
-	return []signingmap.Template{{ID: "t1", Name: "Leave form", Parties: []signingmap.Party{{ID: "p1", Name: "Employee"}, {ID: "p2", Name: "Approver"}},
+	return []signingmap.Template{{ID: "t1", Name: "Leave form", Parties: []signingmap.Party{{ID: "p1", Name: "Employee"}, {ID: "p2", Name: "Approver", Method: "qes", Hint: "company token"}},
 		Fields: []signingmap.Field{{ID: "name", Name: "Name", Type: "text", Party: "p1", TextValued: true}}}}, f.err
 }
 

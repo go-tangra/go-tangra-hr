@@ -246,8 +246,10 @@ func (h *handlers) registerCatalog() {
 				return
 			}
 			type party struct {
-				ID   string `json:"id"`
-				Name string `json:"name"`
+				ID     string `json:"id"`
+				Name   string `json:"name"`
+				Method string `json:"method"`
+				Hint   string `json:"hint"`
 			}
 			type field struct {
 				ID         string `json:"id"`
@@ -266,7 +268,7 @@ func (h *handlers) registerCatalog() {
 			for _, t := range list {
 				v := tpl{ID: t.ID, Name: t.Name, Parties: []party{}, Fields: []field{}}
 				for _, p := range t.Parties {
-					v.Parties = append(v.Parties, party{p.ID, p.Name})
+					v.Parties = append(v.Parties, party{p.ID, p.Name, p.Method, p.Hint})
 				}
 				for _, f := range t.Fields {
 					v.Fields = append(v.Fields, field{f.ID, f.Name, f.Type, f.Party, f.TextValued})

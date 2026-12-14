@@ -34,7 +34,7 @@ func (f *fake) ListTemplates(context.Context, string) ([]signingclient.Template,
 		return nil, f.err
 	}
 	return []signingclient.Template{{ID: "t1", Name: "Leave form",
-		Parties: []signingclient.Party{{ID: "p1", Name: "Employee"}, {ID: "p2", Name: "Approver"}},
+		Parties: []signingclient.Party{{ID: "p1", Name: "Employee"}, {ID: "p2", Name: "Approver", Method: "qes", Hint: "company token"}},
 		Fields: []signingclient.Field{{ID: "name", Type: "text", Party: "p1", TextValued: true}, {ID: "days", Type: "text", Party: "p1", TextValued: true},
 			{ID: "from", Type: "date", Party: "p1", TextValued: true}}}}, nil
 }
@@ -79,7 +79,7 @@ func TestTemplatesAndSettings(t *testing.T) {
 	f := &fake{}
 	a := adapter(f)
 	ts, err := a.Templates(ctx, tn)
-	if err != nil || len(ts) != 1 || ts[0].Parties[1].Name != "Approver" || !ts[0].Fields[0].TextValued {
+	if err != nil || len(ts) != 1 || ts[0].Parties[1].Name != "Approver" || ts[0].Parties[1].Method != "qes" || ts[0].Parties[1].Hint != "company token" || !ts[0].Fields[0].TextValued {
 		t.Fatalf("templates: %+v %v", ts, err)
 	}
 	s, err := a.CheckSettings(ctx, tn, store.SigningSettings{TemplateID: "t1", EmployeeParty: "p1", ApproverParty: "p2",

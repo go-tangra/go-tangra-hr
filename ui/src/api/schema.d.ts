@@ -630,6 +630,13 @@ export interface components {
             parties: {
                 id: string;
                 name: string;
+                /**
+                 * @description the certificate the party must sign with; empty is any
+                 * @enum {string}
+                 */
+                method: "" | "qes" | "local_certificate";
+                /** @description which certificate to use, shown to the signer */
+                hint: string;
             }[];
             fields: {
                 id: string;

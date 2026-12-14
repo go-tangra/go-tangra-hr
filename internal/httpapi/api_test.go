@@ -81,6 +81,9 @@ func TestSetupFlow(t *testing.T) {
 	}
 	tpls := call(s, "GET", Prefix+"/signing/templates", "hana", nil, "")
 	expect(t, tpls, 200, "templates")
+	if b := tpls.Body.String(); !strings.Contains(b, `"method":"qes","hint":"company token"`) || !strings.Contains(b, `"method":"","hint":""`) {
+		t.Fatalf("party method: %s", b)
+	}
 	expect(t, call(s, "GET", Prefix+"/signing/templates", "maria", nil, ""), 403, "employee templates")
 	expect(t, call(s, "GET", Prefix+"/absence-types", "cal", nil, ""), 200, "calendar viewer types")
 	expect(t, call(s, "GET", Prefix+"/absence-types?all=true", "cal", nil, ""), 403, "all needs read")

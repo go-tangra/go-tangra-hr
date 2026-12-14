@@ -14,3 +14,25 @@ export function withExtras(s: SigningSettings, t: Pick<SigningTemplate, 'parties
   else delete out.approver_extra_parties
   return out
 }
+
+type Party = SigningTemplate['parties'][number]
+
+/** What each signing method means to the person configuring the absence type. */
+export const METHOD_LABELS: Record<string, string> = {
+  qes: 'USB token or card',
+  local_certificate: 'system certificate',
+}
+
+/** The certificate a party requires, with the template's hint; empty when any certificate will do. */
+export function partyCertificate(p: Pick<Party, 'method' | 'hint'> | undefined): string {
+  const label = METHOD_LABELS[p?.method ?? ''] ?? ''
+  const hint = p?.hint?.trim() ?? ''
+  if (label && hint) return `${label} (${hint})`
+  return label || hint
+}
+
+/** A party as the select shows it: its name and, when it requires one, the certificate. */
+export function partyLabel(p: Party): string {
+  const cert = partyCertificate(p)
+  return cert ? `${p.name} · ${cert}` : p.name
+}
