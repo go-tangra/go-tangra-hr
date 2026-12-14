@@ -136,10 +136,16 @@ func (a *Adapter) Start(ctx context.Context, in requests.StartInput) (string, er
 	if a.Now != nil {
 		now = a.Now
 	}
+	// The field types decide how values are written (a date field takes
+	// YYYY-MM-DD), so the template is looked up first.
+	types, err := a.fieldTypes(ctx, m, in.TenantID, cfg.TemplateID)
+	if err != nil {
+		return "", err
+	}
 	r := in.Request
 	prefill := signingmap.Render(signingmap.Settings{EmployeeParty: cfg.EmployeeParty, ApproverParty: cfg.ApproverParty, Fields: cfg.Fields},
 		signingmap.Values{EmployeeName: in.EmployeeName, Department: in.DepartmentName, AbsenceType: in.Type.Name, Start: r.Start, End: r.End,
-			Days: r.Days, Reason: r.Reason, ApproverName: in.ApproverName, Today: now()})
+			Days: r.Days, Reason: r.Reason, ApproverName: in.ApproverName, Today: now()}, types)
 	name := in.Type.Name + " " + r.Start.Format("02.01.2006") + "–" + r.End.Format("02.01.2006")
 	if in.EmployeeName != "" {
 		name = in.EmployeeName + " — " + name
@@ -156,6 +162,27 @@ func (a *Adapter) Start(ctx context.Context, in requests.StartInput) (string, er
 		return "", refusal(err)
 	}
 	return id, nil
+}
+
+// fieldTypes returns the field types (id → type) of an active template.
+func (a *Adapter) fieldTypes(ctx context.Context, m Module, tenantID, templateID string) (map[string]string, error) {
+	ctx, cancel := a.call(ctx)
+	defer cancel()
+	list, err := m.ListTemplates(ctx, tenantID)
+	if err != nil {
+		return nil, apperr.SigningUnavailable
+	}
+	for _, t := range list {
+		if t.ID != templateID {
+			continue
+		}
+		types := make(map[string]string, len(t.Fields))
+		for _, f := range t.Fields {
+			types[f.ID] = f.Type
+		}
+		return types, nil
+	}
+	return nil, apperr.SigningTemplateInvalid.WithDetail(map[string]any{"reason": "template_not_active"})
 }
 
 // Cancel cancels a running submission.
