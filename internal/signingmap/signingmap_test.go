@@ -47,7 +47,7 @@ func TestRender(t *testing.T) {
 		"f": Days, "g": Reason, "h": ApproverName, "i": Today}}
 	got := Render(s, Values{EmployeeName: "Мария", Department: "Platform", AbsenceType: "Annual leave",
 		Start: time.Date(2026, 8, 3, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 8, 7, 23, 0, 0, 0, time.UTC), Days: 35,
-		Reason: "Holiday", ApproverName: "Petar", Today: time.Date(2026, 7, 1, 9, 30, 0, 0, time.UTC)})
+		Reason: "Holiday", ApproverName: "Petar", Today: time.Date(2026, 7, 1, 9, 30, 0, 0, time.UTC)}, map[string]string{"a": "text"})
 	want := map[string]string{"a": "Мария", "b": "Platform", "c": "Annual leave", "d": "03.08.2026", "e": "07.08.2026", "f": "3.5",
 		"g": "Holiday", "h": "Petar", "i": "01.07.2026"}
 	for k, v := range want {
@@ -57,5 +57,20 @@ func TestRender(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Fatal("extra values")
+	}
+}
+
+// TestRenderDateFields: dates mapped to "date" fields use the signing
+// module's YYYY-MM-DD; other fields keep DD.MM.YYYY.
+func TestRenderDateFields(t *testing.T) {
+	s := Settings{Fields: map[string]string{"from": StartDate, "to": EndDate, "today": Today, "label": StartDate, "days": Days}}
+	got := Render(s, Values{Start: time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC), End: time.Date(2026, 12, 17, 23, 0, 0, 0, time.UTC),
+		Days: 30, Today: time.Date(2026, 12, 14, 11, 31, 0, 0, time.UTC)},
+		map[string]string{"from": "date", "to": "date", "today": "date", "label": "text", "days": "number"})
+	want := map[string]string{"from": "2026-12-15", "to": "2026-12-17", "today": "2026-12-14", "label": "15.12.2026", "days": "3"}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
 	}
 }

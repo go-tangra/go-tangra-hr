@@ -116,8 +116,14 @@ type Values struct {
 
 func date(t time.Time) string { return leavedays.Date(t).Format("02.01.2006") }
 
+// isoDate is a date as the signing module's date fields take it.
+func isoDate(t time.Time) string { return leavedays.Date(t).Format(time.DateOnly) }
+
 // Render returns the prefill (template field id → value) of settings.
-func Render(s Settings, v Values) map[string]string {
+// fieldTypes maps template field ids to their types: a date goes into a
+// "date" field as YYYY-MM-DD (the only form the signing module accepts
+// there) and into any other field as DD.MM.YYYY.
+func Render(s Settings, v Values, fieldTypes map[string]string) map[string]string {
 	vals := map[string]string{
 		EmployeeName: v.EmployeeName,
 		Department:   v.Department,
@@ -129,8 +135,13 @@ func Render(s Settings, v Values) map[string]string {
 		ApproverName: v.ApproverName,
 		Today:        date(v.Today),
 	}
+	dates := map[string]time.Time{StartDate: v.Start, EndDate: v.End, Today: v.Today}
 	out := make(map[string]string, len(s.Fields))
 	for id, key := range s.Fields {
+		if d, ok := dates[key]; ok && fieldTypes[id] == "date" {
+			out[id] = isoDate(d)
+			continue
+		}
 		out[id] = vals[key]
 	}
 	return out

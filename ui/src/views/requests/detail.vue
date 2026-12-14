@@ -59,16 +59,30 @@ async function act(kind: 'approve' | 'reject' | 'revoke' | 'cancel', notes = '')
       reject: 'Request rejected', revoke: 'Request revoked', cancel: 'Request cancelled' }[kind]
     toast.show({ kind: 'success', title: msg })
     dialog.value.open = false
+    confirmBox.value.open = false
   } catch (e) {
-    toast.show({ kind: 'error', title: describeRefusal(e) })
+    // A refused decision stays in its dialog, so it is clear nothing changed.
+    if (dialog.value.open) dialog.value.error = describeRefusal(e) + ' The request was not changed.'
+    else toast.show({ kind: 'error', title: describeRefusal(e) })
+    confirmBox.value.open = false
   } finally {
     busy.value = ''
   }
 }
 
-const dialog = ref({ open: false, kind: 'reject' as 'approve' | 'reject' | 'revoke', notes: '' })
+const dialog = ref({ open: false, kind: 'reject' as 'approve' | 'reject' | 'revoke', notes: '', error: '' })
 function ask(kind: 'approve' | 'reject' | 'revoke'): void {
-  dialog.value = { open: true, kind, notes: '' }
+  dialog.value = { open: true, kind, notes: '', error: '' }
+}
+
+// Cancelling and deleting cannot be undone, so both ask first.
+const confirmBox = ref({ open: false, kind: 'cancel' as 'cancel' | 'delete' })
+function confirmAction(kind: 'cancel' | 'delete'): void {
+  confirmBox.value = { open: true, kind }
+}
+function confirmed(): void {
+  if (confirmBox.value.kind === 'cancel') void act('cancel')
+  else void remove()
 }
 
 const edit = ref({ open: false, reason: '', notes: '' })
@@ -82,6 +96,7 @@ async function saveEdit(): Promise<void> {
 }
 
 async function remove(): Promise<void> {
+  confirmBox.value.open = false
   try {
     await api('DELETE', `requests/${id.value}` as 'requests/{id}')
     toast.show({ kind: 'success', title: 'Request deleted' })
@@ -128,17 +143,33 @@ const dialogTitle = computed(() => ({ approve: 'Approve request', reject: 'Rejec
         <UiButton v-if="req.can_review && req.status === 'awaiting_signing'" variant="soft" color="error" icon="mdi-close" data-test="request-reject" @click="ask('reject')">Reject</UiButton>
         <UiButton v-if="req.can_review && req.status === 'approved'" variant="soft" color="warning" icon="mdi-restart" data-test="request-revoke" @click="ask('revoke')">Revoke</UiButton>
         <UiButton v-if="req.can_edit" variant="outline" icon="mdi-pencil" data-test="request-edit" @click="edit = { open: true, reason: req.reason ?? '', notes: req.notes ?? '' }">Edit</UiButton>
-        <UiButton v-if="req.can_cancel" variant="outline" icon="mdi-cancel" :loading="busy === 'cancel'" data-test="request-cancel" @click="act('cancel')">Cancel request</UiButton>
-        <UiButton v-if="req.status === 'rejected' || req.status === 'cancelled'" variant="text" color="error" icon="mdi-delete" data-test="request-delete" @click="remove">Delete</UiButton>
+        <UiButton v-if="req.can_cancel" variant="outline" icon="mdi-cancel" :loading="busy === 'cancel'" data-test="request-cancel" @click="confirmAction('cancel')">Cancel request</UiButton>
+        <UiButton v-if="req.status === 'rejected' || req.status === 'cancelled'" variant="text" color="error" icon="mdi-delete" data-test="request-delete" @click="confirmAction('delete')">Delete</UiButton>
         <UiButton v-if="req.signing && (req.status === 'approved' || req.status === 'revoked')" variant="outline" icon="mdi-download" :loading="busy === 'download'" data-test="request-download" @click="downloadSigned">Signed document</UiButton>
       </div>
     </div>
     <UiDialog v-model="dialog.open" :title="dialogTitle">
-      <UiTextarea id="decision-notes" v-model="dialog.notes" :label="dialog.kind === 'revoke' ? 'Reason' : 'Notes for the employee'" :rows="3" data-test="decision-notes" />
+      <div class="flex flex-col gap-2">
+        <UiAlert v-if="dialog.error" kind="error" data-test="decision-error">{{ dialog.error }}</UiAlert>
+        <UiTextarea id="decision-notes" v-model="dialog.notes" :label="dialog.kind === 'revoke' ? 'Reason' : 'Notes for the employee'" :rows="3" data-test="decision-notes" />
+      </div>
       <template #actions>
-        <UiButton variant="text" @click="dialog.open = false">Cancel</UiButton>
+        <UiButton variant="text" data-test="decision-close" @click="dialog.open = false">Close</UiButton>
         <UiButton :color="dialog.kind === 'approve' ? 'primary' : 'error'" :loading="busy === dialog.kind" data-test="decision-confirm" @click="act(dialog.kind, dialog.notes)">
           {{ dialog.kind === 'approve' ? 'Approve' : dialog.kind === 'reject' ? 'Reject' : 'Revoke' }}
+        </UiButton>
+      </template>
+    </UiDialog>
+    <UiDialog v-model="confirmBox.open" :title="confirmBox.kind === 'cancel' ? 'Cancel this leave request?' : 'Delete this leave request?'">
+      <p data-test="confirm-text">
+        {{ confirmBox.kind === 'cancel'
+          ? 'The request is withdrawn and leaves the review list. This cannot be undone; a new request would have to be submitted.'
+          : 'The request and its history are removed for good. This cannot be undone.' }}
+      </p>
+      <template #actions>
+        <UiButton variant="text" data-test="confirm-keep" @click="confirmBox.open = false">Keep the request</UiButton>
+        <UiButton color="error" :loading="busy === 'cancel'" data-test="confirm-yes" @click="confirmed">
+          {{ confirmBox.kind === 'cancel' ? 'Cancel request' : 'Delete request' }}
         </UiButton>
       </template>
     </UiDialog>
@@ -148,7 +179,7 @@ const dialogTitle = computed(() => ({ approve: 'Approve request', reject: 'Rejec
         <UiTextarea id="edit-notes" v-model="edit.notes" label="Notes" :rows="2" />
       </div>
       <template #actions>
-        <UiButton variant="text" @click="edit.open = false">Cancel</UiButton>
+        <UiButton variant="text" @click="edit.open = false">Close</UiButton>
         <UiButton data-test="edit-save" @click="saveEdit">Save</UiButton>
       </template>
     </UiDialog>

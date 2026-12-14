@@ -20,12 +20,13 @@ const tn = "0190f7c2-6a3e-7c1a-9b2e-2f6f9d1b4c55"
 var ctx = context.Background()
 
 type fake struct {
-	err      error
-	created  signingclient.CreateInput
-	state    signingclient.State
-	stateErr error
-	docErr   error
-	calls    []string
+	err       error
+	createErr error // CreateAndSend only (err otherwise)
+	created   signingclient.CreateInput
+	state     signingclient.State
+	stateErr  error
+	docErr    error
+	calls     []string
 }
 
 func (f *fake) ListTemplates(context.Context, string) ([]signingclient.Template, error) {
@@ -34,11 +35,15 @@ func (f *fake) ListTemplates(context.Context, string) ([]signingclient.Template,
 	}
 	return []signingclient.Template{{ID: "t1", Name: "Leave form",
 		Parties: []signingclient.Party{{ID: "p1", Name: "Employee"}, {ID: "p2", Name: "Approver"}},
-		Fields:  []signingclient.Field{{ID: "name", Type: "text", Party: "p1", TextValued: true}, {ID: "days", Type: "text", Party: "p1", TextValued: true}}}}, nil
+		Fields: []signingclient.Field{{ID: "name", Type: "text", Party: "p1", TextValued: true}, {ID: "days", Type: "text", Party: "p1", TextValued: true},
+			{ID: "from", Type: "date", Party: "p1", TextValued: true}}}}, nil
 }
 
 func (f *fake) CreateAndSend(_ context.Context, in signingclient.CreateInput) (string, error) {
 	f.created = in
+	if f.createErr != nil {
+		return "sub-1", f.createErr
+	}
 	return "sub-1", f.err
 }
 
@@ -120,11 +125,11 @@ func TestStart(t *testing.T) {
 		Request: store.Request{ID: "r1", UserID: "maria", Start: time.Date(2026, 8, 3, 0, 0, 0, 0, time.UTC),
 			End: time.Date(2026, 8, 7, 0, 0, 0, 0, time.UTC), Days: 35, Reason: "Sea"},
 		Type: store.AbsenceType{Name: "Annual leave", Signing: &store.SigningSettings{TemplateID: "t1", EmployeeParty: "p1", ApproverParty: "p2",
-			Fields: map[string]string{"name": "employee_name", "days": "days"}}}}
+			Fields: map[string]string{"name": "employee_name", "days": "days", "from": "start_date"}}}}
 	id, err := a.Start(ctx, in)
 	c := f.created
 	if err != nil || id != "sub-1" || c.SenderUserID != "petar" || c.Signers[0].UserID != "maria" || c.Signers[0].Party != "p1" ||
-		c.Signers[1].UserID != "petar" || c.Prefill["name"] != "Maria" || c.Prefill["days"] != "3.5" || c.SourceRef != "r1" ||
+		c.Signers[1].UserID != "petar" || c.Prefill["name"] != "Maria" || c.Prefill["days"] != "3.5" || c.Prefill["from"] != "2026-08-03" || c.SourceRef != "r1" ||
 		c.IdempotencyKey != "r1:1" || c.Name != "Maria — Annual leave 03.08.2026–07.08.2026" {
 		t.Fatalf("start: %+v %v", c, err)
 	}
@@ -140,18 +145,31 @@ func TestStart(t *testing.T) {
 		sigErr(signingclient.ErrDenied, "caller"):                    apperr.SigningUnavailable,
 		errors.New("plain"): apperr.SigningUnavailable,
 	} {
-		f.err = kind
+		f.createErr = kind
 		if _, err := a.Start(ctx, in); !errors.Is(err, want) {
 			t.Errorf("%v → %v", kind, err)
 		}
 	}
+	f.createErr = nil
+	// The template must still be active; a failed lookup is "unavailable".
+	gone := *in.Type.Signing
+	gone.TemplateID = "t-gone"
+	inGone := in
+	inGone.Type.Signing = &gone
+	if _, err := a.Start(ctx, inGone); !errors.Is(err, apperr.SigningTemplateInvalid) {
+		t.Errorf("inactive template → %v", err)
+	}
+	f.err = errors.New("down")
+	if _, err := a.Start(ctx, in); !errors.Is(err, apperr.SigningUnavailable) {
+		t.Errorf("listing failed → %v", err)
+	}
+	f.err = nil
 	in.Type.Signing = nil
 	if _, err := a.Start(ctx, in); !errors.Is(err, apperr.SigningTemplateInvalid) {
 		t.Fatal("no settings")
 	}
 	b := &Adapter{Dial: a.Dial}
-	in.Type.Signing = &store.SigningSettings{}
-	f.err = nil
+	in.Type.Signing = &store.SigningSettings{TemplateID: "t1", EmployeeParty: "p1", ApproverParty: "p2"}
 	if _, err := b.Start(ctx, in); err != nil {
 		t.Fatal("default clock")
 	}
