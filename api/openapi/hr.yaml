@@ -97,6 +97,11 @@ components:
         template_name: { type: string }
         employee_party: { type: string, minLength: 1, maxLength: 64 }
         approver_party: { type: string, minLength: 1, maxLength: 64 }
+        approver_extra_parties:
+          type: array
+          maxItems: 10
+          description: 'further parties the approver signs as, in order (a second signature with another certificate); every template party must be taken'
+          items: { type: string, minLength: 1, maxLength: 64 }
         fields:
           type: object
           maxProperties: 50

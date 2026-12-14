@@ -573,6 +573,8 @@ export interface components {
             template_name?: string;
             employee_party: string;
             approver_party: string;
+            /** @description further parties the approver signs as, in order (a second signature with another certificate); every template party must be taken */
+            approver_extra_parties?: string[];
             fields: {
                 [key: string]: "employee_name" | "department" | "absence_type" | "start_date" | "end_date" | "days" | "reason" | "approver_name" | "today";
             };

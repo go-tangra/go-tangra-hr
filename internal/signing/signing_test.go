@@ -133,6 +133,15 @@ func TestStart(t *testing.T) {
 		c.IdempotencyKey != "r1:1" || c.Name != "Maria — Annual leave 03.08.2026–07.08.2026" {
 		t.Fatalf("start: %+v %v", c, err)
 	}
+	// The approver signs a second time as another party (another certificate).
+	twice := *in.Type.Signing
+	twice.ApproverExtraParties = []string{"p3"}
+	inTwice := in
+	inTwice.Type.Signing = &twice
+	if _, err := a.Start(ctx, inTwice); err != nil || len(f.created.Signers) != 3 || f.created.Signers[1].Party != "p2" ||
+		f.created.Signers[2].UserID != "petar" || f.created.Signers[2].Party != "p3" {
+		t.Fatalf("approver in two parties: %+v %v", f.created.Signers, err)
+	}
 	in.EmployeeName, in.Type.Name = "", strings.Repeat("x", 300)
 	if _, err := a.Start(ctx, in); err != nil || len([]rune(f.created.Name)) != 200 {
 		t.Fatal("long name trimmed")

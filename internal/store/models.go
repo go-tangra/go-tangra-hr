@@ -50,11 +50,14 @@ type Audit struct {
 
 // SigningSettings are an absence type's signing template settings (FR-030).
 type SigningSettings struct {
-	TemplateID    string            `json:"template_id"`
-	TemplateName  string            `json:"template_name"`
-	EmployeeParty string            `json:"employee_party"`
-	ApproverParty string            `json:"approver_party"`
-	Fields        map[string]string `json:"fields"` // template field id → leave value key
+	TemplateID    string `json:"template_id"`
+	TemplateName  string `json:"template_name"`
+	EmployeeParty string `json:"employee_party"`
+	ApproverParty string `json:"approver_party"`
+	// ApproverExtraParties are further parties the approver signs as, in
+	// order (a second signature with another certificate).
+	ApproverExtraParties []string          `json:"approver_extra_parties,omitempty"`
+	Fields               map[string]string `json:"fields"` // template field id → leave value key
 }
 
 // AbsenceType is a kind of absence.
